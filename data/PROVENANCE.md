@@ -30,3 +30,14 @@ Exact versions are locked in `uv.lock`.
 |---|---|---|
 | ATT&CK Enterprise 17.1, `data/raw/attack-17.1/enterprise-attack-17.1.json` | github.com/mitre-attack/attack-stix-data (raw, master) | `0d1c347a4d584cf7e11ef46556c33b7689341443bf86299188d46c307274323b` |
 | CWE 4.17 (2025-04-03), `data/raw/cwe-4.17/cwec_v4.17.xml.zip` | cwe.mitre.org/data/xml/cwec_v4.17.xml.zip | `3dbceca1e48d018fd655db28059f417e7efc19b8269ecef85d9a37f05f27faea` |
+
+### Benchmarks, downloaded and frozen 2026-12-21
+
+`scripts/download_benchmarks.py` pins each source; per-file SHA-256 in `data/manifests/benchmarks.sha256`; check with `scripts/verify_frozen.py`. Files are read-only and not committed.
+
+| Source | Commit | License |
+|---|---|---|
+| `AI4Sec/cti-bench` (Hugging Face) | `9237e1636ee3e168fbe5ebdcc1c571de0525e568` | CC BY-NC-SA 4.0 |
+| `TIGER-Lab/MMLU-Pro` (Hugging Face) | `b189ec765aa7ed75c8acfea42df31fdae71f97be` | MIT |
+| `meta-llama/PurpleLlama` (GitHub), five CybersecurityBenchmarks data files | `ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9` | MIT |
+| `CrowdStrike/CyberSOCEval_data` (GitHub) | `ce7daa5bc7da51559ca97476d2277be02631783e` | reports CC BY-ND 4.0, Hybrid Analysis data CC BY-SA 4.0 |
