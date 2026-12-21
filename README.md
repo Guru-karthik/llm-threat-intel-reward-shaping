@@ -1,0 +1,37 @@
+# cti-ontology-rlvr
+
+Research code for one question: does rewarding a small language model by **distance in a security taxonomy** (MITRE ATT&CK, MITRE CWE) train it better than exact-match or shallow partial-credit rewards?
+
+The setting is GRPO reinforcement learning with verifiable rewards on `Qwen/Qwen3-4B`, on a single 16 GB consumer GPU. The compared arms differ only in the reward.
+
+**Status:** early. No research model has been trained and there are no results yet. Progress is written up per milestone in `reports/`, and choices are logged in `DECISIONS.md`.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/ctirl/` | rewards, data, training, evaluation code |
+| `scripts/` | environment check, smoke test, probes |
+| `tests/` | unit tests |
+| `docs/` | research plan and working brief |
+| `reports/` | one report per milestone |
+
+## Setup
+
+Linux (developed under WSL2) with an NVIDIA GPU, Python 3.12 and [uv](https://docs.astral.sh/uv/):
+
+```
+uv sync --locked
+```
+
+## Not in this repository
+
+No datasets, test splits, validation items, prompts, teacher traces or trained weights. Only code, pins, hashes and aggregate statistics.
+
+## Development
+
+Developed with the assistance of [Claude Code](https://claude.com/claude-code). Commits it helped write carry a `Co-Authored-By: Claude` trailer.
+
+## License
+
+Not chosen yet, so no license is granted for now. Data, traces and model adapters will be decided separately before any release of them.
