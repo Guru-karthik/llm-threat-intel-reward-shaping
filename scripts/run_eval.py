@@ -1,0 +1,96 @@
+"""Generate and score a system on the benchmarks with vLLM.
+
+One generation at a 4,096 cap gives both views: the 1,024 view is the first 1,024 tokens of the same output.
+Outputs hold benchmark text, so they stay under outputs/ (not committed).
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if shutil.which("cc") is None:
+    os.environ.setdefault("CC", str(ROOT / "scripts/zig-cc"))
+os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
+
+from huggingface_hub import snapshot_download  # noqa: E402
+
+from ctirl.eval.score_task import score  # noqa: E402
+from ctirl.eval.tasks import CTIBENCH_TASKS, load  # noqa: E402
+from ctirl.utils.pins import MODEL_ID, MODEL_REVISION  # noqa: E402
+
+SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
+CAP, SHORT_CAP = 4096, 1024
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--system", required=True, choices=["b1"])
+    p.add_argument("--tasks", nargs="+", default=[*CTIBENCH_TASKS, "mmlu"])
+    p.add_argument("--samples", type=int, default=3)
+    p.add_argument("--greedy", action="store_true", help="add the one greedy pass")
+    p.add_argument("--limit", type=int, default=None, help="pilot: a fixed random subset of each task")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--gpu-mem-util", type=float, default=0.85)
+    args = p.parse_args()
+
+    if subprocess.run([sys.executable, str(ROOT / "scripts/verify_frozen.py")]).returncode:
+        return 2
+    from vllm import LLM, SamplingParams
+
+    path = snapshot_download(MODEL_ID, revision=MODEL_REVISION, local_files_only=True)
+    llm = LLM(model=path, quantization="bitsandbytes", dtype="bfloat16", max_model_len=8192,
+              gpu_memory_utilization=args.gpu_mem_util, seed=42)
+    tok = llm.get_tokenizer()
+
+    config = {"system": args.system, "model": f"{MODEL_ID}@{MODEL_REVISION}", "quantization": "4-bit bnb",
+              "thinking": True, "sampling": SAMPLING, "samples": args.samples, "greedy": args.greedy,
+              "cap": CAP, "limit": args.limit}
+    config_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:12]
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "config.json").write_text(json.dumps(config | {"config_hash": config_hash}, indent=2) + "\n")
+
+    for task in args.tasks:
+        items = load(task)
+        if args.limit:
+            items = random.Random(42).sample(items, min(args.limit, len(items)))
+        prompts = [tok.apply_chat_template([{"role": "user", "content": i["prompt"]}], tokenize=False,
+                                           add_generation_prompt=True, enable_thinking=True) for i in items]
+        passes = [("sampled", SamplingParams(**SAMPLING, n=args.samples, max_tokens=CAP, seed=42))]
+        if args.greedy:
+            passes.append(("greedy", SamplingParams(temperature=0.0, max_tokens=CAP)))
+        rows, started = [], time.time()
+        for mode, params in passes:
+            for item, output in zip(items, llm.generate(prompts, params), strict=True):
+                for index, sample in enumerate(output.outputs):
+                    ids = list(sample.token_ids)
+                    short = tok.decode(ids[:SHORT_CAP], skip_special_tokens=True)
+                    rows.append({"id": item["id"], "task": task, "mode": mode, "sample": index, "tokens": len(ids),
+                                 "config_hash": config_hash, "score_1024": score(item, short),
+                                 "score_4096": score(item, sample.text), "completion": sample.text})
+        seconds = time.time() - started
+        with (args.out / f"{task}.jsonl").open("w") as handle:
+            handle.writelines(json.dumps(r) + "\n" for r in rows)
+        sampled = [r for r in rows if r["mode"] == "sampled"]
+        tokens = [r["tokens"] for r in rows]
+        summary = {"task": task, "prompts": len(items), "seconds": round(seconds, 1),
+                   "output_tok_per_s": round(sum(tokens) / seconds, 1),
+                   "mean_tokens": round(statistics.mean(tokens)), "median_tokens": statistics.median(tokens),
+                   "over_1024": round(sum(t > SHORT_CAP for t in tokens) / len(tokens), 3),
+                   "at_cap": round(sum(t >= CAP for t in tokens) / len(tokens), 3),
+                   "score_1024": round(statistics.mean(r["score_1024"] for r in sampled), 3),
+                   "score_4096": round(statistics.mean(r["score_4096"] for r in sampled), 3)}
+        print("TASK " + json.dumps(summary), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
