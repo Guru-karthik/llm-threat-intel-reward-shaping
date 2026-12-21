@@ -42,6 +42,8 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D29 | CWE reward approved: views 1000 + 1003, shared category = ancestor within two hops ignoring Pillars, Pillar siblings 0.15. | M2 gate. |
 | D30 | `data/PROVENANCE.md` is committed (pins and hashes only). Nothing else under `data/` is. | M2 gate. |
 | D31 | Each arm is three TRL reward functions (format, ID, brevity), so components are logged separately; C2 drops brevity. | M2. |
+| D32 | CyberSOCEval data pinned at `ce7daa5`; MMLU-Pro subset is 200 questions balanced over categories (seed 42). | M3. |
+| D33 | CTIBench prompts are sent verbatim to every system; the approved evaluation parser reads either answer tags or the text after `</think>`. A `vsp` completion without a vector counts as an error of 10. | M3. |
 
 ## Conflicts and ambiguities logged
 
@@ -60,3 +62,5 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | C11 | Importance-sampling correction between vLLM and training log-probs is on by default. | Keep, identical across arms, and report it. Open. | M7 |
 | C12 | Version-control instructions say both "public" and "private repo", and both "push now" and "wait for go"; license left as "[Apache-2.0 / MIT]". | Public and MIT confirmed (D25). Pushing still waits for the first-push review. | M2 gate |
 | C13 | A truncated completion has no closed think block, so the plan's brevity reward gives it 0 penalty, even for a repetition loop. | Implemented as specified; the format term still gives -0.5. Open. | M2 / M7 |
+| C14 | CyberSOCEval malware inputs have a median of 11,600 tokens. | Proposed: fixed 200-question subset. Open. | M3 |
+| C15 | 26 of 45 threat-intel reports are only on web.archive.org, which is not allowlisted. | Proposed: score the 281 CrowdStrike-report questions. Open. | M3 |
