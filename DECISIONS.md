@@ -35,6 +35,7 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D22 | The unpushed first commit was rebuilt as small commits; M0/M1 reports were made generic (no other local projects or installed tools). | New public-repo rules. |
 | D23 | Format reward requires each tag exactly once. | The plan's lazy regex accepted a second answer and stray text. |
 | D24 | Graph edges come from STIX `subtechnique-of` relationships; `networkx` declared as a direct dependency. | M2. |
+| D25 | Code license MIT (code only). Repository stays public. | Project owner. |
 
 ## Conflicts and ambiguities logged
 
@@ -51,5 +52,5 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | C9 | TRL applies warmup plus linear decay by default; the brief fixes LR 1e-5 but no schedule. | Set it explicitly, identical across arms. Open. | M7 |
 | C10 | 96% of untrained-model completions hit the 1024 cap. | Propose a larger evaluation cap and length-filtered SFT traces. Open. | M1 gate / M5 |
 | C11 | Importance-sampling correction between vLLM and training log-probs is on by default. | Keep, identical across arms, and report it. Open. | M7 |
-| C12 | Version-control instructions say both "public" and "private repo", and both "push now" and "wait for go"; license left as "[Apache-2.0 / MIT]". | Repo created public and left empty; no push; no LICENSE file. Open. | M2 gate |
+| C12 | Version-control instructions say both "public" and "private repo", and both "push now" and "wait for go"; license left as "[Apache-2.0 / MIT]". | Public and MIT confirmed (D25). Pushing still waits for the first-push review. | M2 gate |
 | C13 | A truncated completion has no closed think block, so the plan's brevity reward gives it 0 penalty, even for a repetition loop. | Implemented as specified; the format term still gives -0.5. Open. | M2 / M7 |

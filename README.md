@@ -34,4 +34,4 @@ Developed with the assistance of [Claude Code](https://claude.com/claude-code). 
 
 ## License
 
-Not chosen yet, so no license is granted for now. Data, traces and model adapters will be decided separately before any release of them.
+The code is under the [MIT License](LICENSE). It covers code only: no license is claimed here for data, teacher traces or model adapters, which will be decided before any release of them.
