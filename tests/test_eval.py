@@ -49,6 +49,7 @@ def test_cvss_rejects_incomplete_vectors():
 
 
 def test_task_scores():
+    assert score({"task": "mcq", "gold": "b"}, after("B")) == 1.0
     assert score({"task": "rcm", "gold": "CWE-79"}, after("CWE-79")) == 1.0
     assert score({"task": "ate", "gold": "T1059, T1071"}, after("T1059, T1071")) == 1.0
     gold = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"

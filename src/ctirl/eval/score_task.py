@@ -8,6 +8,8 @@ VSP_NO_PREDICTION = 10.0  # the widest possible error, so that not answering is 
 
 def score(item: dict, completion: str) -> float:
     task, gold = item["task"], item["gold"].strip()
+    if task in ("mcq", "mmlu"):
+        gold = gold.upper()  # one CTIBench label is lower case
     if task == "mcq":
         return float(scoring.predict_letter(completion, "ABCD") == gold)
     if task == "mmlu":
