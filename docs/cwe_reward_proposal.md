@@ -1,6 +1,6 @@
-# CWE reward (PROPOSED, waiting for approval; not implemented)
+# CWE reward (approved 2026-12-21)
 
-Source: CWE 4.17 (2025-04-03, inside the April 2025 training cutoff). Numbers: `scripts/cwe_stats.py`, output in `logs/cwe_stats.log`.
+Implemented in `src/ctirl/rewards/cwe.py`. Source: CWE 4.17 (2025-04-03, inside the April 2025 training cutoff). Numbers: `scripts/cwe_stats.py`, output in `logs/cwe_stats.log`.
 
 ## Graph
 
@@ -32,7 +32,7 @@ Gold labels must be active weaknesses, checked at dataset build. NVD also emits 
 | Option | Rule | Common golds where it can never fire | Unrelated random guess earns it |
 |---|---|---|---|
 | **A (literal)** | both in the same CWE-699 (Software Development) category | 12 of 27 (incl. CWE-20, 416, 352, 862) | 0.5% |
-| **B (recommended)** | the two share an ancestor (or one is the other) within two `ChildOf` hops, ignoring the 10 Pillars | 1 of 27 | 2.2% |
+| **B (chosen)** | the two share an ancestor (or one is the other) within two `ChildOf` hops, ignoring the 10 Pillars | 1 of 27 | 2.2% |
 | rejected | same Pillar | 0 of 27 | 26% |
 
 "Common golds" is a hand-picked list of 27 frequently assigned CWEs, not a measurement on our data. That comes at M4.
@@ -52,8 +52,5 @@ B changes what the brief calls "shared category" into "near relative", which the
 
 Some gold CWEs hang directly under a Pillar (CWE-20 under 707, CWE-287 and 269 under 284). Their siblings then share only something very broad, yet earn 0.15. Siblings per node: median 7, maximum 53. The simple rule is proposed for consistency with ATT&CK; excluding Pillar parents from the sibling tier is the alternative.
 
-## Decisions for you
-
-1. View 1000 + 1003 union (recommended), or view 1000 only?
-2. Shared category: A or B (recommended)?
-3. Keep Pillar siblings at 0.15 (recommended), or score them 0.0?
+## Decided
+Views 1000 + 1003, shared category option B, Pillar siblings stay at 0.15.

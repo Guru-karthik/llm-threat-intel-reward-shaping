@@ -16,7 +16,7 @@ All reinforcement-learning arms start from the same supervised checkpoint and us
 | B'' (shallow) | +1.0 | +0.5 | 0.0 | 0.0 | 0.0 | -0.5 |
 | C (ontology) | +1.0 | +0.5 / +0.4 | +0.15 | +0.05 | 0.0 | -0.5 |
 
-Every arm adds the same format reward and brevity penalty. The CWE version of this table is still a proposal (`docs/cwe_reward_proposal.md`), as is the answer format (`docs/answer_schema.md`).
+Every arm adds the same format reward and brevity penalty. The CWE version of this table is in `docs/cwe_reward_proposal.md`, and the answer format in `docs/answer_schema.md`.
 
 Other systems: the model before training (zero-shot and 3-shot), the supervised checkpoint alone, a domain model as an external reference, and two ablations (no supervised start; no brevity penalty).
 

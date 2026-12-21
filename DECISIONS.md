@@ -38,6 +38,10 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D25 | Code license MIT (code only). Repository stays public. | Project owner. |
 | D26 | Repository renamed from `cti-ontology-rlvr` to `llm-threat-intel-reward-shaping` while still empty. | Project owner: readable for both researchers and recruiters. |
 | D27 | The research plan and working brief stay local and were removed from the unpushed history; `docs/design.md` is the public description. "The brief" and "the plan" in this log refer to them. | Project owner. |
+| D28 | Answer schema approved: one primary ID; no prediction scores -0.5 in every arm; evaluation reads the answer tags, else the last ID after `</think>`; 3 samples per prompt plus greedy, revisited at M3. | M2 gate. |
+| D29 | CWE reward approved: views 1000 + 1003, shared category = ancestor within two hops ignoring Pillars, Pillar siblings 0.15. | M2 gate. |
+| D30 | `data/PROVENANCE.md` is committed (pins and hashes only). Nothing else under `data/` is. | M2 gate. |
+| D31 | Each arm is three TRL reward functions (format, ID, brevity), so components are logged separately; C2 drops brevity. | M2. |
 
 ## Conflicts and ambiguities logged
 
@@ -46,7 +50,7 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | C1 | Temporal split asks for post-May-2025 threat reports; scraping third-party report sites is banned. | Use NVD CVEs and ATT&CK v19/v20 text only unless told otherwise. Open. | M4 |
 | C2 | ATT&CK crosswalk link is on medium.com; Minerva numbers are on arxiv.org. Neither is allowlisted. | Ask before fetching. Open. | M3 / M4 |
 | C3 | B'' gives a sub-technique predicted for a parent ground truth 0.5; C gives 0.4. C is not simply "B'' plus multi-hop credit". | Implement as specified unless changed. Resolved: the brief's regression table fixes B'' at 0.5 and C at 0.4; implemented so. | M2 |
-| C4 | One primary ID per answer does not fit CTIBench `ate` (multi-label), `mcq` or `vsp`. | Per-task parsers, to be proposed with the answer schema. Open. | M2 / M3 |
+| C4 | One primary ID per answer does not fit CTIBench `ate` (multi-label), `mcq` or `vsp`. | Per-task parsers, to be proposed with the answer schema. Resolved by per-task parsers in docs/answer_schema.md; formats to be checked at M3. | M2 / M3 |
 | C5 | Brevity limit of 750 counts words; with a 1024-token cap the length penalty rarely fires. | Implement as specified unless changed. Open. | M2 |
 | C6 | Hardness pruning does not define "success". | Assume exact match. Open. | M7 |
 | C7 | TRL 1.20.0 has no `max_prompt_length` option. | Enforce the 1536-token prompt limit when datasets are built, and assert it. | M4 |

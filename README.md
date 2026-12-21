@@ -13,7 +13,7 @@ The setting is GRPO reinforcement learning with verifiable rewards on `Qwen/Qwen
 | `src/ctirl/` | rewards, data, training, evaluation code |
 | `scripts/` | environment check, smoke test, probes |
 | `tests/` | unit tests |
-| `docs/` | [study design](docs/design.md) and reward proposals |
+| `docs/` | [study design](docs/design.md) and answer schema, CWE reward |
 | `reports/` | one report per milestone |
 
 ## Setup
