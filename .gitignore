@@ -1,4 +1,7 @@
 .env*
+# Working documents kept local
+docs/PLAN.md
+docs/BRIEF.md
 .venv/
 __pycache__/
 *.pyc

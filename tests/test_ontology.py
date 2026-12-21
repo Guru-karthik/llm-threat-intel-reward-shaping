@@ -20,7 +20,7 @@ def fresh_counter():
     ontology.reset_missing_gold()
 
 
-# The regression table from docs/BRIEF.md: prediction, gold, C, B', B''.
+# The regression table fixed before implementation: prediction, gold, C, B', B''.
 TABLE = [
     ("T1059.001", "T1059.001", 1.0, 1.0, 1.0),
     ("T1059", "T1059.001", 0.5, 0.0, 0.5),
