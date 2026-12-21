@@ -48,6 +48,7 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D35 | CyberSOCEval malware: a fixed subset of 200 of 609 questions, proportional over `topic`, seed 42, identical for every system and baseline; IDs and SHA-256 in `data/manifests/cybersoceval_subsets.json`. If all 609 cost under about one more GPU hour per system, all 609 are run instead. Nothing is tuned on it. | Project owner: inputs have a median of 11,600 tokens. |
 | D36 | CyberSOCEval threat intelligence: the 281 questions whose report PDF ships with the pinned data (all CrowdStrike). Nothing is fetched from hosts outside the allowlist. Reported as a subset, with how it differs from the 588. PDFs stay out of the repo; IDs only. Nothing is tuned on it. | Project owner. |
 | D37 | CyberSOCEval prompts and report truncation follow Meta's harness, checked identical on all 609 and 281. Deviations: no guided JSON decoding (thinking is on); an unreadable answer scores 0 instead of being left out of the average; report text is extracted with pypdf 7.4.2. | M3. Leaving unreadable answers out would reward not answering. |
+| D38 | Commit and push to GitHub regularly as work progresses, not only after a milestone. Everything excluded from the public repo stays excluded; no force-push or history rewrite without asking. | Project owner. |
 
 ## Conflicts and ambiguities logged
 
