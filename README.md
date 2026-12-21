@@ -1,4 +1,4 @@
-# cti-ontology-rlvr
+# llm-threat-intel-reward-shaping
 
 Research code for one question: does rewarding a small language model by **distance in a security taxonomy** (MITRE ATT&CK, MITRE CWE) train it better than exact-match or shallow partial-credit rewards?
 

@@ -36,6 +36,7 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D23 | Format reward requires each tag exactly once. | The plan's lazy regex accepted a second answer and stray text. |
 | D24 | Graph edges come from STIX `subtechnique-of` relationships; `networkx` declared as a direct dependency. | M2. |
 | D25 | Code license MIT (code only). Repository stays public. | Project owner. |
+| D26 | Repository renamed from `cti-ontology-rlvr` to `llm-threat-intel-reward-shaping` while still empty. | Project owner: readable for both researchers and recruiters. |
 
 ## Conflicts and ambiguities logged
 
