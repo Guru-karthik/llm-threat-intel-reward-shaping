@@ -1,7 +1,8 @@
 """Generate and score a system on the benchmarks with vLLM.
 
 One generation at a 4,096 cap gives both views: the 1,024 view is the first 1,024 tokens of the same output.
-Outputs hold benchmark text, so they stay under outputs/ (not committed).
+Outputs hold benchmark text, so they stay under outputs/ (not committed). Work is saved in chunks of
+prompts: rerunning the same command skips finished chunks, and a changed configuration is refused.
 """
 
 import argparse
@@ -29,6 +30,13 @@ from ctirl.utils.pins import MODEL_ID, MODEL_REVISION  # noqa: E402
 
 SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
 CAP, SHORT_CAP = 4096, 1024
+CHUNK = 200
+
+
+def write_atomically(path: Path, rows: list[dict]) -> None:
+    partial = path.with_suffix(".partial")
+    partial.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    partial.replace(path)
 
 
 def main() -> int:
@@ -39,6 +47,7 @@ def main() -> int:
     p.add_argument("--greedy", action="store_true", help="add the one greedy pass")
     p.add_argument("--limit", type=int, default=None, help="pilot: a fixed random subset of each task")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--chunk", type=int, default=CHUNK, help="prompts per saved chunk")
     p.add_argument("--gpu-mem-util", type=float, default=0.85)
     args = p.parse_args()
 
@@ -53,9 +62,14 @@ def main() -> int:
 
     config = {"system": args.system, "model": f"{MODEL_ID}@{MODEL_REVISION}", "quantization": "4-bit bnb",
               "thinking": True, "sampling": SAMPLING, "samples": args.samples, "greedy": args.greedy,
-              "cap": CAP, "limit": args.limit}
+              "cap": CAP, "limit": args.limit, "chunk": args.chunk}
     config_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:12]
-    args.out.mkdir(parents=True, exist_ok=True)
+    previous = args.out / "config.json"
+    if previous.exists() and json.loads(previous.read_text())["config_hash"] != config_hash:
+        print(f"ABORT: {args.out} holds results from a different configuration")
+        return 2
+    chunks = args.out / "chunks"
+    chunks.mkdir(parents=True, exist_ok=True)
     (args.out / "config.json").write_text(json.dumps(config | {"config_hash": config_hash}, indent=2) + "\n")
 
     for task in args.tasks:
@@ -67,18 +81,30 @@ def main() -> int:
         passes = [("sampled", SamplingParams(**SAMPLING, n=args.samples, max_tokens=CAP, seed=42))]
         if args.greedy:
             passes.append(("greedy", SamplingParams(temperature=0.0, max_tokens=CAP)))
-        rows, started = [], time.time()
+        rows = []
         for mode, params in passes:
-            for item, output in zip(items, llm.generate(prompts, params), strict=True):
-                for index, sample in enumerate(output.outputs):
-                    ids = list(sample.token_ids)
-                    short = tok.decode(ids[:SHORT_CAP], skip_special_tokens=True)
-                    rows.append({"id": item["id"], "task": task, "mode": mode, "sample": index, "tokens": len(ids),
-                                 "config_hash": config_hash, "score_1024": score(item, short),
-                                 "score_4096": score(item, sample.text), "completion": sample.text})
-        seconds = time.time() - started
-        with (args.out / f"{task}.jsonl").open("w") as handle:
-            handle.writelines(json.dumps(r) + "\n" for r in rows)
+            for start in range(0, len(items), args.chunk):
+                path_chunk = chunks / f"{task}-{mode}-{start:05d}.jsonl"
+                if path_chunk.exists():
+                    rows += [json.loads(line) for line in path_chunk.read_text().splitlines()]
+                    continue
+                batch, began = items[start : start + args.chunk], time.time()
+                outputs = llm.generate(prompts[start : start + args.chunk], params)
+                seconds = time.time() - began
+                done = []
+                for item, output in zip(batch, outputs, strict=True):
+                    for index, sample in enumerate(output.outputs):
+                        ids = list(sample.token_ids)
+                        short = tok.decode(ids[:SHORT_CAP], skip_special_tokens=True)
+                        done.append({"id": item["id"], "task": task, "mode": mode, "sample": index, "tokens": len(ids),
+                                     "config_hash": config_hash, "score_1024": score(item, short),
+                                     "score_4096": score(item, sample.text), "completion": sample.text,
+                                     "seconds": seconds / (len(batch) * len(output.outputs))})
+                write_atomically(path_chunk, done)
+                rows += done
+                print(f"CHUNK {task} {mode} {start + len(batch)}/{len(items)} {seconds:.0f}s", flush=True)
+        write_atomically(args.out / f"{task}.jsonl", rows)
+        seconds = sum(r["seconds"] for r in rows)
         sampled = [r for r in rows if r["mode"] == "sampled"]
         tokens = [r["tokens"] for r in rows]
         summary = {"task": task, "prompts": len(items), "seconds": round(seconds, 1),

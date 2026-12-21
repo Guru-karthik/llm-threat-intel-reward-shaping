@@ -44,6 +44,7 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D31 | Each arm is three TRL reward functions (format, ID, brevity), so components are logged separately; C2 drops brevity. | M2. |
 | D32 | CyberSOCEval data pinned at `ce7daa5`; MMLU-Pro subset is 200 questions balanced over categories (seed 42). | M3. |
 | D33 | CTIBench prompts are sent verbatim to every system; the approved evaluation parser reads either answer tags or the text after `</think>`. A `vsp` completion without a vector counts as an error of 10. | M3. |
+| D34 | Evaluation runs are saved in chunks of 200 prompts and resume by skipping finished chunks. A regenerated chunk is not text-identical to what an uninterrupted run would give (vLLM sampling depends on engine history despite the seed); finished chunks are never regenerated. | M3; tested by deleting one chunk and rerunning. |
 
 ## Conflicts and ambiguities logged
 
