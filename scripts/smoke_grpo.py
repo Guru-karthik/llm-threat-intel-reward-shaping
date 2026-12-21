@@ -31,8 +31,11 @@ from huggingface_hub import snapshot_download  # noqa: E402
 from transformers import TrainerCallback  # noqa: E402
 from trl import GRPOConfig, GRPOTrainer  # noqa: E402
 
+from ctirl.rewards.composite import reward_functions  # noqa: E402
+from ctirl.rewards.graph import load_attack_graph  # noqa: E402
 from ctirl.utils.pins import MODEL_ID, MODEL_REVISION  # noqa: E402
 
+ATTACK_BUNDLE = Path("data/raw/attack-17.1/enterprise-attack-17.1.json")
 TARGET_MODULES = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 INSTRUCTION = (
     "Read the incident notes and name the single ATT&CK technique that fits best. "
@@ -66,6 +69,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--resume", action="store_true")
     p.add_argument("--max-baseline-mib", type=int, default=2500)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--arm", choices=["ontology", "binary", "shallow"], default=None,
+                   help="wiring check with the real rewards and a dummy gold label instead of the toy reward")
     return p.parse_args()
 
 
@@ -219,12 +224,18 @@ def main() -> int:
             with metrics_path.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")
 
+    rewards, columns = [toy_reward], {"prompt": prompts}
+    if args.arm:
+        graphs = {"attack": load_attack_graph(ATTACK_BUNDLE)}
+        rewards = reward_functions(args.arm, graphs)
+        columns |= {"gold_id": ["T1059.001"] * len(prompts), "family": ["attack"] * len(prompts)}
+
     trainer = GRPOTrainer(
         model=model,
         processing_class=tokenizer,
-        reward_funcs=[toy_reward],
+        reward_funcs=rewards,
         args=config,
-        train_dataset=Dataset.from_dict({"prompt": prompts}),
+        train_dataset=Dataset.from_dict(columns),
         callbacks=[Recorder()],
     )
 
