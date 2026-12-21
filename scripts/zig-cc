@@ -1,0 +1,3 @@
+#!/bin/sh
+# C compiler for Triton launcher stubs; the machine has no system toolchain.
+exec "$(dirname "$0")/../.venv/bin/python" -m ziglang cc "$@"
