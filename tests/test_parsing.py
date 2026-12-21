@@ -1,4 +1,4 @@
-"""Tests for the PROPOSED answer schema (docs/answer_schema.md)."""
+"""Tests for the training parser (docs/answer_schema.md)."""
 
 import pytest
 

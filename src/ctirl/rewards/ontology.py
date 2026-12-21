@@ -2,7 +2,7 @@
 
 All three share one gate, so the ceiling, the invalid penalty and the handling of bad gold labels are
 identical. Only the credit for a valid, non-exact prediction differs. They never raise at reward time.
-Answer parsing and the composite reward are not wired here (pending approval of docs/answer_schema.md).
+These take an already parsed ID; `composite.py` wires them to completions.
 """
 
 import logging
@@ -10,13 +10,14 @@ from collections import Counter
 
 import networkx as nx
 
-from ctirl.rewards.graph import is_active
+from ctirl.rewards.graph import is_active, normalise_id
 
 EXACT = 1.0
 PARENT = 0.5
 CHILD = 0.4
 SIBLING = 0.15
 SHARED_TACTIC = 0.05
+SHARED_CATEGORY = 0.05  # CWE counterpart of the shared tactic
 SHALLOW_PARENT_CHILD = 0.5
 DISCONNECTED = 0.0
 INVALID = -0.5
@@ -34,11 +35,7 @@ def reset_missing_gold() -> None:
     _missing_gold.clear()
 
 
-def _normalise(attack_id: str | None) -> str:
-    return (attack_id or "").strip().upper()
-
-
-def _gate(prediction: str, gold: str, graph: nx.DiGraph) -> float | None:
+def gate(prediction: str, gold: str, graph: nx.DiGraph) -> float | None:
     """The score shared by all arms, or None if the arm's own rule decides."""
     if not is_active(graph, gold):
         if gold not in _missing_gold:
@@ -53,8 +50,8 @@ def _gate(prediction: str, gold: str, graph: nx.DiGraph) -> float | None:
 
 
 def reward_ontology_attack(prediction_id: str | None, ground_truth_id: str, stix_graph: nx.DiGraph) -> float:
-    prediction, gold = _normalise(prediction_id), _normalise(ground_truth_id)
-    score = _gate(prediction, gold, stix_graph)
+    prediction, gold = normalise_id(prediction_id), normalise_id(ground_truth_id)
+    score = gate(prediction, gold, stix_graph)
     if score is not None:
         return score
     if stix_graph.has_edge(prediction, gold):
@@ -70,13 +67,13 @@ def reward_ontology_attack(prediction_id: str | None, ground_truth_id: str, stix
 
 
 def reward_binary_matched(prediction_id: str | None, ground_truth_id: str, stix_graph: nx.DiGraph) -> float:
-    score = _gate(_normalise(prediction_id), _normalise(ground_truth_id), stix_graph)
+    score = gate(normalise_id(prediction_id), normalise_id(ground_truth_id), stix_graph)
     return DISCONNECTED if score is None else score
 
 
 def reward_shallow_partial(prediction_id: str | None, ground_truth_id: str, stix_graph: nx.DiGraph) -> float:
-    prediction, gold = _normalise(prediction_id), _normalise(ground_truth_id)
-    score = _gate(prediction, gold, stix_graph)
+    prediction, gold = normalise_id(prediction_id), normalise_id(ground_truth_id)
+    score = gate(prediction, gold, stix_graph)
     if score is not None:
         return score
     if stix_graph.has_edge(prediction, gold) or stix_graph.has_edge(gold, prediction):

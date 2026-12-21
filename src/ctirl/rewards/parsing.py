@@ -1,4 +1,4 @@
-"""PROPOSED answer parser for docs/answer_schema.md. Not wired into any reward until approved."""
+"""Answer parsing as approved in docs/answer_schema.md: strict for the training reward, tolerant for evaluation."""
 
 import re
 
@@ -26,3 +26,16 @@ def primary_id(completion: str | list[dict], family: str) -> str | None:
     block = answer_block(completion)
     match = ID_PATTERNS[family].search(block) if block is not None else None
     return match.group(0).upper() if match else None
+
+
+def eval_prediction(completion: str | list[dict], family: str) -> str | None:
+    """Evaluation only: the answer block if there is exactly one, else the last ID after `</think>`.
+
+    So that a system is not scored as wrong on the taxonomy merely for omitting tags; format compliance is
+    reported separately. A completion cut off inside the think block has no prediction.
+    """
+    if answer_block(completion) is not None:
+        return primary_id(completion, family)
+    _, closed, tail = completion_text(completion).rpartition("</think>")
+    matches = ID_PATTERNS[family].findall(tail) if closed else []
+    return matches[-1].upper() if matches else None
