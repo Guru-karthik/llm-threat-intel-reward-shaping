@@ -24,6 +24,16 @@ Linux (developed under WSL2) with an NVIDIA GPU, Python 3.12 and [uv](https://do
 uv sync --locked
 ```
 
+## Evaluation subsets
+Two CyberSOCEval tasks are run on **subsets**, so their scores are not comparable with published full-set numbers:
+
+| Task | Evaluated | Why | Selection |
+|---|---|---|---|
+| Malware analysis | 200 of 609 (subset) | very long inputs | proportional over question topic, seed 42 |
+| Threat intelligence reasoning | 281 of 588 (subset) | only these report PDFs ship with the data | all CrowdStrike reports; no IC3, CISA or NSA |
+
+The question IDs and their hashes are in `data/manifests/cybersoceval_subsets.json`.
+
 ## Not in this repository
 
 No datasets, test splits, validation items, prompts, teacher traces or trained weights. Only code, pins, hashes and aggregate statistics.

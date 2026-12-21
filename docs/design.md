@@ -37,7 +37,7 @@ Other systems: the model before training (zero-shot and 3-shot), the supervised 
 
 ## Evaluation
 
-- CTIBench and CyberSOCEval, the later-dated split, a general-knowledge subset and a safety subset, plus latency.
+- CTIBench and CyberSOCEval (both CyberSOCEval tasks on fixed subsets, see the README), the later-dated split, a general-knowledge subset and a safety subset, plus latency.
 - Accuracy, rate of invalid IDs, format compliance, and whether details cited in the reasoning appear in the input.
 - Paired bootstrap with 1,000 resamples. A difference counts only if the lower bound of its 95% interval is above zero.
 

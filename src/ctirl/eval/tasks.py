@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from ctirl.eval import soceval
+
 BENCHMARKS = Path(__file__).resolve().parents[3] / "data/benchmarks"
 CTIBENCH_TASKS = ("ate", "mcq", "rcm", "vsp")
 MMLU_SIZE = 200
@@ -51,4 +53,8 @@ def load_mmlu() -> list[dict]:
 
 
 def load(task: str) -> list[dict]:
+    if task == "malware":
+        return soceval.load_malware()
+    if task == "threatintel":
+        return soceval.load_threat_intel()
     return load_mmlu() if task == "mmlu" else load_ctibench(task)

@@ -45,6 +45,9 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D32 | CyberSOCEval data pinned at `ce7daa5`; MMLU-Pro subset is 200 questions balanced over categories (seed 42). | M3. |
 | D33 | CTIBench prompts are sent verbatim to every system; the approved evaluation parser reads either answer tags or the text after `</think>`. A `vsp` completion without a vector counts as an error of 10. | M3. |
 | D34 | Evaluation runs are saved in chunks of 200 prompts and resume by skipping finished chunks. A regenerated chunk is not text-identical to what an uninterrupted run would give (vLLM sampling depends on engine history despite the seed); finished chunks are never regenerated. | M3; tested by deleting one chunk and rerunning. |
+| D35 | CyberSOCEval malware: a fixed subset of 200 of 609 questions, proportional over `topic`, seed 42, identical for every system and baseline; IDs and SHA-256 in `data/manifests/cybersoceval_subsets.json`. If all 609 cost under about one more GPU hour per system, all 609 are run instead. Nothing is tuned on it. | Project owner: inputs have a median of 11,600 tokens. |
+| D36 | CyberSOCEval threat intelligence: the 281 questions whose report PDF ships with the pinned data (all CrowdStrike). Nothing is fetched from hosts outside the allowlist. Reported as a subset, with how it differs from the 588. PDFs stay out of the repo; IDs only. Nothing is tuned on it. | Project owner. |
+| D37 | CyberSOCEval prompts and report truncation follow Meta's harness, checked identical on all 609 and 281. Deviations: no guided JSON decoding (thinking is on); an unreadable answer scores 0 instead of being left out of the average; report text is extracted with pypdf 7.4.2. | M3. Leaving unreadable answers out would reward not answering. |
 
 ## Conflicts and ambiguities logged
 
@@ -63,5 +66,5 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | C11 | Importance-sampling correction between vLLM and training log-probs is on by default. | Keep, identical across arms, and report it. Open. | M7 |
 | C12 | Version-control instructions say both "public" and "private repo", and both "push now" and "wait for go"; license left as "[Apache-2.0 / MIT]". | Public and MIT confirmed (D25). Pushing still waits for the first-push review. | M2 gate |
 | C13 | A truncated completion has no closed think block, so the plan's brevity reward gives it 0 penalty, even for a repetition loop. | Implemented as specified; the format term still gives -0.5. Open. | M2 / M7 |
-| C14 | CyberSOCEval malware inputs have a median of 11,600 tokens. | Proposed: fixed 200-question subset. Open. | M3 |
-| C15 | 26 of 45 threat-intel reports are only on web.archive.org, which is not allowlisted. | Proposed: score the 281 CrowdStrike-report questions. Open. | M3 |
+| C14 | CyberSOCEval malware inputs have a median of 11,600 tokens. | Resolved: D35. | M3 |
+| C15 | 26 of 45 threat-intel reports are only on web.archive.org, which is not allowlisted. | Resolved: D36. | M3 |

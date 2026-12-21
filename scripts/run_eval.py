@@ -31,6 +31,7 @@ from ctirl.utils.pins import MODEL_ID, MODEL_REVISION  # noqa: E402
 SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
 CAP, SHORT_CAP = 4096, 1024
 CHUNK = 200
+MAX_MODEL_LEN = 8192
 
 
 def write_atomically(path: Path, rows: list[dict]) -> None:
@@ -49,6 +50,7 @@ def main() -> int:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--chunk", type=int, default=CHUNK, help="prompts per saved chunk")
     p.add_argument("--gpu-mem-util", type=float, default=0.85)
+    p.add_argument("--max-model-len", type=int, default=MAX_MODEL_LEN, help="CyberSOCEval needs 40960")
     args = p.parse_args()
 
     if subprocess.run([sys.executable, str(ROOT / "scripts/verify_frozen.py")]).returncode:
@@ -56,13 +58,15 @@ def main() -> int:
     from vllm import LLM, SamplingParams
 
     path = snapshot_download(MODEL_ID, revision=MODEL_REVISION, local_files_only=True)
-    llm = LLM(model=path, quantization="bitsandbytes", dtype="bfloat16", max_model_len=8192,
+    llm = LLM(model=path, quantization="bitsandbytes", dtype="bfloat16", max_model_len=args.max_model_len,
               gpu_memory_utilization=args.gpu_mem_util, seed=42)
     tok = llm.get_tokenizer()
 
     config = {"system": args.system, "model": f"{MODEL_ID}@{MODEL_REVISION}", "quantization": "4-bit bnb",
               "thinking": True, "sampling": SAMPLING, "samples": args.samples, "greedy": args.greedy,
               "cap": CAP, "limit": args.limit, "chunk": args.chunk}
+    if args.max_model_len != MAX_MODEL_LEN:  # added only then, so earlier runs still resume
+        config["max_model_len"] = args.max_model_len
     config_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:12]
     previous = args.out / "config.json"
     if previous.exists() and json.loads(previous.read_text())["config_hash"] != config_hash:
