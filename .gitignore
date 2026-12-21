@@ -1,0 +1,15 @@
+.env*
+.venv/
+__pycache__/
+*.pyc
+data/*
+!data/PROVENANCE.md
+!data/manifests/
+logs/
+outputs/
+checkpoints/
+mlruns/
+wandb/
+unsloth_compiled_cache/
+.pytest_cache/
+vllm_gen_lora/
