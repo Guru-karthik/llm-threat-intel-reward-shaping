@@ -19,6 +19,7 @@ dependencies = [
     "ziglang",
     "huggingface_hub",
     "nvidia-ml-py",
+    "pypdf",
     "networkx",
 ]
 
