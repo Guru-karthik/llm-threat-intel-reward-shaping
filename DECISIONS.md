@@ -19,13 +19,30 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D11 | `vllm-bnb-plugin==0.0.3` pinned. | Unsloth needs it for 4-bit rollouts and had installed it unpinned. |
 | D12 | Load from the local snapshot directory of the pinned commit. | Unsloth's loader drops the revision in one lookup. |
 
+## 2026-12-21 (M1 gate answers, M2)
+
+| # | Decision | Reason |
+|---|---|---|
+| D13 | Prompts per step: working default 8 for B', B'', C, C1, C2. **Not locked.** At the start of M7, time 30-50 steps with Model A and real prompts (excluding warmup and compilation) and propose the final value. Drop to 4 only if it does not fit, and say so first. Under budget pressure cut C1/C2 seeds, never prompts per step. | Project owner. The M1 figures are worst-case probes on the untrained model. |
+| D14 | Seeds 42, 1337, 80085 for B', B'', C; seed 42 for C1, C2. Seed 42 of B', B'', C runs first; the owner decides when to start the rest. All three seeds run whatever seed 42 shows. | Project owner. |
+| D15 | Every system is evaluated with the same limit, reported at both 1,024 and 4,096 tokens. Training stays at 1,024. | Project owner. |
+| D16 | M7 gate requires an exact-resume test: 20 steps straight against 10 + resume + 10, same config and seed, `max_steps` unchanged; loss, optimizer, LR scheduler, RNG state and data order match within tolerance. | Project owner. |
+| D17 | M5: teacher traces capped at about 800 tokens (think + answer); report the survival rate under the cap. | Project owner. |
+| D18 | Cost estimates include evaluation time (Dev during training, M10 at 4,096), separate from training. | Project owner. |
+| D19 | C1 learning slowly through truncation and format failures is a result to report, not something to fix by changing its setup. | Project owner. |
+| D20 | WSL RAM stays at 15 GB unless a step fails for lack of it. The old vLLM deployment is not reused. Only processes started by this project are ever stopped. | Project owner. |
+| D21 | Version control: public repo `cti-ontology-rlvr`; commits and tags allowed; co-author trailer on commits; commit identity uses the GitHub noreply address. Nothing is pushed before the first-push review is approved; after that, push after each milestone. No force-push or rewrite of pushed history without asking. Replaces the brief's "no commits or pushes until approved" rule. | Project owner. |
+| D22 | The unpushed first commit was rebuilt as small commits; M0/M1 reports were made generic (no other local projects or installed tools). | New public-repo rules. |
+| D23 | Format reward requires each tag exactly once. | The plan's lazy regex accepted a second answer and stray text. |
+| D24 | Graph edges come from STIX `subtechnique-of` relationships; `networkx` declared as a direct dependency. | M2. |
+
 ## Conflicts and ambiguities logged
 
 | # | Item | Current handling | Settle by |
 |---|---|---|---|
 | C1 | Temporal split asks for post-May-2025 threat reports; scraping third-party report sites is banned. | Use NVD CVEs and ATT&CK v19/v20 text only unless told otherwise. Open. | M4 |
 | C2 | ATT&CK crosswalk link is on medium.com; Minerva numbers are on arxiv.org. Neither is allowlisted. | Ask before fetching. Open. | M3 / M4 |
-| C3 | B'' gives a sub-technique predicted for a parent ground truth 0.5; C gives 0.4. C is not simply "B'' plus multi-hop credit". | Implement as specified unless changed. Open. | M2 |
+| C3 | B'' gives a sub-technique predicted for a parent ground truth 0.5; C gives 0.4. C is not simply "B'' plus multi-hop credit". | Implement as specified unless changed. Resolved: the brief's regression table fixes B'' at 0.5 and C at 0.4; implemented so. | M2 |
 | C4 | One primary ID per answer does not fit CTIBench `ate` (multi-label), `mcq` or `vsp`. | Per-task parsers, to be proposed with the answer schema. Open. | M2 / M3 |
 | C5 | Brevity limit of 750 counts words; with a 1024-token cap the length penalty rarely fires. | Implement as specified unless changed. Open. | M2 |
 | C6 | Hardness pruning does not define "success". | Assume exact match. Open. | M7 |
@@ -34,3 +51,5 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | C9 | TRL applies warmup plus linear decay by default; the brief fixes LR 1e-5 but no schedule. | Set it explicitly, identical across arms. Open. | M7 |
 | C10 | 96% of untrained-model completions hit the 1024 cap. | Propose a larger evaluation cap and length-filtered SFT traces. Open. | M1 gate / M5 |
 | C11 | Importance-sampling correction between vLLM and training log-probs is on by default. | Keep, identical across arms, and report it. Open. | M7 |
+| C12 | Version-control instructions say both "public" and "private repo", and both "push now" and "wait for go"; license left as "[Apache-2.0 / MIT]". | Repo created public and left empty; no push; no LICENSE file. Open. | M2 gate |
+| C13 | A truncated completion has no closed think block, so the plan's brevity reward gives it 0 penalty, even for a repetition loop. | Implemented as specified; the format term still gives -0.5. Open. | M2 / M7 |
