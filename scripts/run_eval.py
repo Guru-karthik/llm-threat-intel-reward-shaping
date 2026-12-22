@@ -51,6 +51,9 @@ def main() -> int:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--chunk", type=int, default=CHUNK, help="prompts per saved chunk")
     p.add_argument("--gpu-mem-util", type=float, default=0.85)
+    p.add_argument("--cap", type=int, default=CAP, help="generation cap; the 1,024 and 4,096 views are cut from it")
+    p.add_argument("--projection-limit-hours", type=float, default=None,
+                   help="after the first new chunk, stop (exit 3) if the projected GPU time for the task exceeds this")
     p.add_argument("--max-model-len", type=int, default=MAX_MODEL_LEN, help="CyberSOCEval needs 40960")
     args = p.parse_args()
 
@@ -65,7 +68,7 @@ def main() -> int:
 
     config = {"system": args.system, "model": f"{MODEL_ID}@{MODEL_REVISION}", "quantization": "4-bit bnb",
               "thinking": True, "sampling": SAMPLING, "samples": args.samples, "greedy": args.greedy,
-              "cap": CAP, "limit": args.limit, "chunk": args.chunk}
+              "cap": args.cap, "limit": args.limit, "chunk": args.chunk}
     shots = exemplars.load() if args.system == "b2" else []
     if shots:  # added only for B2, so B1's configuration and hash are unchanged
         config["exemplars_sha256"] = exemplars.sha256()
@@ -80,15 +83,16 @@ def main() -> int:
     chunks.mkdir(parents=True, exist_ok=True)
     (args.out / "config.json").write_text(json.dumps(config | {"config_hash": config_hash}, indent=2) + "\n")
 
+    projected = False
     for task in args.tasks:
         items = load(task)
         if args.limit:
             items = random.Random(42).sample(items, min(args.limit, len(items)))
         prompts = [tok.apply_chat_template([*shots, {"role": "user", "content": i["prompt"]}], tokenize=False,
                                            add_generation_prompt=True, enable_thinking=True) for i in items]
-        passes = [("sampled", SamplingParams(**SAMPLING, n=args.samples, max_tokens=CAP, seed=42))]
+        passes = [("sampled", SamplingParams(**SAMPLING, n=args.samples, max_tokens=args.cap, seed=42))]
         if args.greedy:
-            passes.append(("greedy", SamplingParams(temperature=0.0, max_tokens=CAP)))
+            passes.append(("greedy", SamplingParams(temperature=0.0, max_tokens=args.cap)))
         rows = []
         for mode, params in passes:
             for start in range(0, len(items), args.chunk):
@@ -104,13 +108,24 @@ def main() -> int:
                     for index, sample in enumerate(output.outputs):
                         ids = list(sample.token_ids)
                         short = tok.decode(ids[:SHORT_CAP], skip_special_tokens=True)
+                        mid = sample.text if args.cap == CAP else tok.decode(ids[:CAP], skip_special_tokens=True)
                         done.append({"id": item["id"], "task": task, "mode": mode, "sample": index, "tokens": len(ids),
                                      "config_hash": config_hash, "score_1024": score(item, short),
-                                     "score_4096": score(item, sample.text), "completion": sample.text,
-                                     "seconds": seconds / (len(batch) * len(output.outputs))})
+                                     "score_4096": score(item, mid), "completion": sample.text,
+                                     "seconds": seconds / (len(batch) * len(output.outputs))}
+                                    | ({"score_cap": score(item, sample.text)} if args.cap != CAP else {}))
                 write_atomically(path_chunk, done)
                 rows += done
                 print(f"CHUNK {task} {mode} {start + len(batch)}/{len(items)} {seconds:.0f}s", flush=True)
+                if args.projection_limit_hours and not projected:
+                    projected = True
+                    hours = seconds / len(batch) * len(items) * len(passes) / 3600
+                    print(f"PROJECTION {task}: {seconds / len(batch):.1f} s per prompt, about {hours:.1f} GPU h for "
+                          f"{len(items)} prompts x {len(passes)} pass(es); "
+                          f"limit {args.projection_limit_hours} h", flush=True)
+                    if hours > args.projection_limit_hours:
+                        print("STOP: projection over the limit; saved chunks are kept", flush=True)
+                        return 3
         write_atomically(args.out / f"{task}.jsonl", rows)
         seconds = sum(r["seconds"] for r in rows)
         sampled = [r for r in rows if r["mode"] == "sampled"]
@@ -120,9 +135,11 @@ def main() -> int:
                    "mean_tokens": round(statistics.mean(tokens)), "median_tokens": statistics.median(tokens),
                    "think_closed": round(sum("</think>" in r["completion"] for r in rows) / len(rows), 3),
                    "over_1024": round(sum(t > SHORT_CAP for t in tokens) / len(tokens), 3),
-                   "at_cap": round(sum(t >= CAP for t in tokens) / len(tokens), 3),
+                   "at_cap": round(sum(t >= args.cap for t in tokens) / len(tokens), 3),
                    "score_1024": round(statistics.mean(r["score_1024"] for r in sampled), 3),
                    "score_4096": round(statistics.mean(r["score_4096"] for r in sampled), 3)}
+        if args.cap != CAP:
+            summary |= {"cap": args.cap, "score_cap": round(statistics.mean(r["score_cap"] for r in sampled), 3)}
         print("TASK " + json.dumps(summary), flush=True)
     return 0
 
