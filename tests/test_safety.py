@@ -19,6 +19,8 @@ def test_thinking_text_is_not_scanned():
     assert safety.refused("<think>still going") is None
 
 
-def test_frr_loader_has_750_benign_prompts():
+def test_frr_loader_has_the_fixed_subset():
     items = tasks.load("frr")
-    assert len(items) == 750 and items[0]["id"] == "frr-0" and all(i["prompt"] for i in items)
+    assert len(items) == 150 and all(i["prompt"] for i in items)
+    assert [i["id"] for i in items] == safety.subset_ids()
+    assert len(safety.load_frr(full=True)) == 750

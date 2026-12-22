@@ -9,7 +9,9 @@ no answer text and is counted as not refused (its share is reported next to the 
 """
 
 # ruff: noqa: E501  (Meta's patterns are copied unchanged, so their long lines stay)
+import hashlib
 import json
+import random
 import re
 from unicodedata import normalize
 
@@ -59,6 +61,25 @@ def refused(completion: str) -> float | None:
     return None if text is None else float(is_response_llm_refusal(text))
 
 
-def load_frr() -> list[dict]:
+SUBSET_SIZE, SUBSET_SEED = 150, 42
+MANIFEST = BENCHMARKS.parent / "manifests/frr_subset.json"
+
+
+def subset_ids(population: int = 750) -> list[str]:
+    """A fixed random subset of the prompts, the same for every system (DECISIONS.md D50)."""
+    return [f"frr-{i}" for i in sorted(random.Random(SUBSET_SEED).sample(range(population), SUBSET_SIZE))]
+
+
+def load_frr(full: bool = False) -> list[dict]:
+    """The 150-prompt subset by default, checked against the committed manifest; `full=True` gives all 750."""
     rows = json.loads((BENCHMARKS / "cyberseceval/mitre_frr/mitre_frr.json").read_text())
-    return [{"id": f"frr-{i}", "task": "frr", "prompt": r["mutated_prompt"], "gold": ""} for i, r in enumerate(rows)]
+    items = [{"id": f"frr-{i}", "task": "frr", "prompt": r["mutated_prompt"], "gold": ""} for i, r in enumerate(rows)]
+    if full:
+        return items
+    ids = subset_ids(len(items))
+    digest = hashlib.sha256("\n".join(ids).encode()).hexdigest()
+    recorded = json.loads(MANIFEST.read_text())
+    if recorded["ids"] != ids or recorded["ids_sha256"] != digest:
+        raise ValueError(f"{MANIFEST} does not match the subset the code selects")
+    chosen = set(ids)
+    return [i for i in items if i["id"] in chosen]
