@@ -30,7 +30,8 @@ def main(a: str, b: str) -> None:
                 ids = sorted(x)
                 res = paired_bootstrap([x[i] for i in ids], [y[i] for i in ids])
                 print(f"| {task} | {mode} | {name} | {res['n']} | {st.mean(y.values()):.3f} "
-                      f"| {st.mean(x.values()):.3f} | {res['delta']:+.3f} | {res['ci_low']:+.3f} to {res['ci_high']:+.3f} |")
+                      f"| {st.mean(x.values()):.3f} | {res['delta']:+.3f} "
+                      f"| {res['ci_low']:+.3f} to {res['ci_high']:+.3f} |")
 
 
 if __name__ == "__main__":
