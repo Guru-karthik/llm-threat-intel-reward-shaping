@@ -3,9 +3,8 @@
 import math
 import re
 
-from ctirl.rewards.format import completion_text
 from ctirl.rewards.graph import normalise_id
-from ctirl.rewards.parsing import ID_PATTERNS, answer_block, eval_prediction
+from ctirl.rewards.parsing import ID_PATTERNS, after_thinking, answer_block, eval_prediction
 
 _CVSS_WEIGHTS = {
     "AV": {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2},
@@ -25,8 +24,8 @@ def final_text(completion: str) -> str | None:
     block = answer_block(completion)
     if block is not None:
         return block
-    _, closed, tail = completion_text(completion).rpartition("</think>")
-    return tail.strip() if closed else None
+    tail = after_thinking(completion)
+    return None if tail is None else tail.strip()
 
 
 def predict_letter(completion: str, letters: str) -> str | None:
