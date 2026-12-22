@@ -38,7 +38,7 @@ def rows_of(run: Path, task: str) -> list[dict]:
 
 
 def main(run_dirs: list[str]) -> None:
-    print("| Run | Task | Pass | Completions | Parsed | Hit 4,096 | Thinking closed | Score among parsed | Score overall |")
+    print("| Run | Task | Pass | Completions | Score (unparsed counted wrong) | Parse rate | Hit 4,096 | Thinking closed | Diagnostic only: score among parsed |")
     print("|---|---|---|---|---|---|---|---|---|")
     loops = []
     for run in map(Path, run_dirs):
@@ -52,10 +52,10 @@ def main(run_dirs: list[str]) -> None:
                 share = lambda n: f"{100 * n / len(part):.1f}%"  # noqa: E731
                 closed = sum("</think>" in r["completion"] for r in part)
                 capped = sum(r["tokens"] >= CAP for r in part)
-                print(f"| {run.name} | {task} | {mode} | {len(part)} | {share(len(ok))} | {share(capped)} | {share(closed)} | "
-                      f"{st.mean(r['score_4096'] for r in ok):.3f} | {st.mean(r['score_4096'] for r in part):.3f} |")
+                print(f"| {run.name} | {task} | {mode} | {len(part)} | {st.mean(r['score_4096'] for r in part):.3f} | "
+                      f"{share(len(ok))} | {share(capped)} | {share(closed)} | {st.mean(r['score_4096'] for r in ok):.3f} |")
                 loops += [(run.name, task, mode, "</think>" in r["completion"], repetition(r["completion"])) for r in part]
-    print("\nRepetition in the last 400 words (share of word 4-grams already seen in that window); loop = above 0.5")
+    print("\nLoop heuristic (untuned): repetition in the last 400 words, the share of word 4-grams already seen in that window; loop-like = above 0.5")
     print("| Run | Task | Thinking | Completions | Median | 90th pct. | Loop-like |")
     print("|---|---|---|---|---|---|---|")
     keys = sorted({(a, b) for a, b, *_ in loops})

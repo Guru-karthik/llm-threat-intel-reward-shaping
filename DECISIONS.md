@@ -51,6 +51,8 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | D38 | Commit and push to GitHub regularly as work progresses, not only after a milestone. Everything excluded from the public repo stays excluded; no force-push or history rewrite without asking. | Project owner. |
 | D39 | B2 three-shot examples frozen in `docs/b2_exemplars.md`, SHA-256 `00ef7fec4553d2364ab9d142ee05a0ff27dfed83ba634d3b29eeadba4eae6b3a`. Written from ATT&CK v17.1 and CWE v4.17 definitions in the task's own last-line answer convention; topics and answers screened against every CTIBench set and MMLU-Pro (a first draft was swapped for overlap). Examples 2 and 3 were given the `rcm` and `mcq` last-line conventions so that all three match their task prompts; example 1 was changed from one ID to a list to match `ate`. The file is not edited once any B2 score exists; the hash is stored in each B2 run's config. | Project owner approved with three fixes. |
 | D40 | B2 runs on CTIBench and MMLU-Pro only, not CyberSOCEval. Its results report, next to B1, the share of completions with a closed thinking block and the output length. | Project owner. |
+| D41 | Reports headline the score with an unparsed answer counted as wrong, next to the parse rate; accuracy among parsed answers is a diagnostic only. The loop heuristic (over half of the last 400 words' 4-grams repeated) is untuned. | Project owner. |
+| D42 | Proposed, **not approved and not run**: a B1 long-budget reference (16,384-token cap) on `ate` and `mmlu` only, as a reference row, not a comparison with the 1,024 and 4,096 views. Run only after B2 finishes and the project owner approves; estimate: about 6 to 15 GPU hours, central about 10. | Project owner. |
 
 ## Conflicts and ambiguities logged
 
@@ -71,3 +73,4 @@ Format: decision, reason, date. "Open" items need the project owner's call.
 | C13 | A truncated completion has no closed think block, so the plan's brevity reward gives it 0 penalty, even for a repetition loop. | Implemented as specified; the format term still gives -0.5. Open. | M2 / M7 |
 | C14 | CyberSOCEval malware inputs have a median of 11,600 tokens. | Resolved: D35. | M3 |
 | C15 | 26 of 45 threat-intel reports are only on web.archive.org, which is not allowlisted. | Resolved: D36. | M3 |
+| C16 | The evaluation parser accepts a complete `<answer>` block even inside an unclosed thinking block; `docs/answer_schema.md` says a cut-off completion has no prediction. No B1 answer was parsed that way, so no B1 score changes. | Not changed while B2 runs, so one rule covers every system. Proposed: require a closed think block, with a test, and check that B1 and B2 scores do not change. Open. | After B2 |
