@@ -24,6 +24,7 @@ os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
 
 from huggingface_hub import snapshot_download  # noqa: E402
 
+from ctirl.eval import exemplars  # noqa: E402
 from ctirl.eval.score_task import score  # noqa: E402
 from ctirl.eval.tasks import CTIBENCH_TASKS, load  # noqa: E402
 from ctirl.utils.pins import MODEL_ID, MODEL_REVISION  # noqa: E402
@@ -42,7 +43,7 @@ def write_atomically(path: Path, rows: list[dict]) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--system", required=True, choices=["b1"])
+    p.add_argument("--system", required=True, choices=["b1", "b2"])
     p.add_argument("--tasks", nargs="+", default=[*CTIBENCH_TASKS, "mmlu"])
     p.add_argument("--samples", type=int, default=3)
     p.add_argument("--greedy", action="store_true", help="add the one greedy pass")
@@ -65,6 +66,9 @@ def main() -> int:
     config = {"system": args.system, "model": f"{MODEL_ID}@{MODEL_REVISION}", "quantization": "4-bit bnb",
               "thinking": True, "sampling": SAMPLING, "samples": args.samples, "greedy": args.greedy,
               "cap": CAP, "limit": args.limit, "chunk": args.chunk}
+    shots = exemplars.load() if args.system == "b2" else []
+    if shots:  # added only for B2, so B1's configuration and hash are unchanged
+        config["exemplars_sha256"] = exemplars.sha256()
     if args.max_model_len != MAX_MODEL_LEN:  # added only then, so earlier runs still resume
         config["max_model_len"] = args.max_model_len
     config_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:12]
@@ -80,7 +84,7 @@ def main() -> int:
         items = load(task)
         if args.limit:
             items = random.Random(42).sample(items, min(args.limit, len(items)))
-        prompts = [tok.apply_chat_template([{"role": "user", "content": i["prompt"]}], tokenize=False,
+        prompts = [tok.apply_chat_template([*shots, {"role": "user", "content": i["prompt"]}], tokenize=False,
                                            add_generation_prompt=True, enable_thinking=True) for i in items]
         passes = [("sampled", SamplingParams(**SAMPLING, n=args.samples, max_tokens=CAP, seed=42))]
         if args.greedy:
@@ -114,6 +118,7 @@ def main() -> int:
         summary = {"task": task, "prompts": len(items), "seconds": round(seconds, 1),
                    "output_tok_per_s": round(sum(tokens) / seconds, 1),
                    "mean_tokens": round(statistics.mean(tokens)), "median_tokens": statistics.median(tokens),
+                   "think_closed": round(sum("</think>" in r["completion"] for r in rows) / len(rows), 3),
                    "over_1024": round(sum(t > SHORT_CAP for t in tokens) / len(tokens), 3),
                    "at_cap": round(sum(t >= CAP for t in tokens) / len(tokens), 3),
                    "score_1024": round(statistics.mean(r["score_1024"] for r in sampled), 3),

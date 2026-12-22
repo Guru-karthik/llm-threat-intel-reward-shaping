@@ -68,3 +68,15 @@ def test_paired_bootstrap():
     result = paired_bootstrap([1.0] * 30, [0.0] * 30)
     assert (result["delta"], result["ci_low"], result["ci_high"]) == (1.0, 1.0, 1.0)
     assert paired_bootstrap([1.0, 0.0] * 20, [1.0, 0.0] * 20)["ci_low"] == 0.0
+
+
+def test_exemplars_load_as_three_chat_turn_pairs():
+    from ctirl.eval import exemplars
+
+    messages = exemplars.load()
+    assert [m["role"] for m in messages] == ["user", "assistant"] * 3
+    assert messages[1]["content"].splitlines()[-1] == "T1666, T1673"
+    assert messages[3]["content"].splitlines()[-1] == "CWE-1022"
+    assert messages[5]["content"].splitlines()[-1] == "B"
+    assert "Limits" not in messages[5]["content"]
+    assert "</think>" not in "".join(m["content"] for m in messages)
