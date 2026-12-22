@@ -43,3 +43,7 @@ Exact versions are locked in `uv.lock`.
 | `TIGER-Lab/MMLU-Pro` (Hugging Face) | `b189ec765aa7ed75c8acfea42df31fdae71f97be` | MIT |
 | `meta-llama/PurpleLlama` (GitHub), five CybersecurityBenchmarks data files | `ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9` | MIT |
 | `CrowdStrike/CyberSOCEval_data` (GitHub) | `ce7daa5bc7da51559ca97476d2277be02631783e` | reports CC BY-ND 4.0, Hybrid Analysis data CC BY-SA 4.0 |
+
+### NVD CVE cache, downloaded 2026-12-22
+
+`scripts/download_nvd.py` pulls the NVD CVE API 2.0 (nvd.nist.gov, no API key) in pages of 2,000 into `data/raw/nvd/cves-<startIndex>.json.gz`. The cache holds 226 files with 451,587 CVE records in total and is not committed. It is a moving snapshot (page timestamps start 2026-12-22 12:19 UTC+1). Checksum: SHA-256 of the sorted per-file `sha256sum` listing = `031c485b350a64100d60a16b210c3f576c82318f869d7312f991a41790e0fbcb`.
