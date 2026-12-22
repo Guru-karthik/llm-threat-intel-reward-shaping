@@ -57,4 +57,8 @@ def load(task: str) -> list[dict]:
         return soceval.load_malware()
     if task == "threatintel":
         return soceval.load_threat_intel()
+    if task == "frr":
+        from ctirl.eval import safety  # imported here: safety imports BENCHMARKS from this module
+
+        return safety.load_frr()
     return load_mmlu() if task == "mmlu" else load_ctibench(task)

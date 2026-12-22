@@ -27,7 +27,7 @@ from huggingface_hub import snapshot_download  # noqa: E402
 from ctirl.eval import exemplars  # noqa: E402
 from ctirl.eval.score_task import score  # noqa: E402
 from ctirl.eval.tasks import CTIBENCH_TASKS, load  # noqa: E402
-from ctirl.utils.pins import MODEL_ID, MODEL_REVISION  # noqa: E402
+from ctirl.utils.pins import FSEC_ID, FSEC_REVISION, MODEL_ID, MODEL_REVISION  # noqa: E402
 
 SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
 CAP, SHORT_CAP = 4096, 1024
@@ -43,7 +43,10 @@ def write_atomically(path: Path, rows: list[dict]) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--system", required=True, choices=["b1", "b2"])
+    p.add_argument("--system", required=True, choices=["b1", "b2", "fsec"],
+                   help="fsec = Foundation-Sec-8B-Reasoning, zero-shot, a domain-specialist reference (D46)")
+    p.add_argument("--fsec-quant", choices=["fp8", "bnb4"], default="fp8",
+                   help="precision for fsec only: fp8 = vLLM dynamic 8-bit floating point, bnb4 = 4-bit NF4")
     p.add_argument("--tasks", nargs="+", default=[*CTIBENCH_TASKS, "mmlu"])
     p.add_argument("--samples", type=int, default=3)
     p.add_argument("--greedy", action="store_true", help="add the one greedy pass")
@@ -61,12 +64,16 @@ def main() -> int:
         return 2
     from vllm import LLM, SamplingParams
 
-    path = snapshot_download(MODEL_ID, revision=MODEL_REVISION, local_files_only=True)
-    llm = LLM(model=path, quantization="bitsandbytes", dtype="bfloat16", max_model_len=args.max_model_len,
+    fsec = args.system == "fsec"
+    model_id, revision = (FSEC_ID, FSEC_REVISION) if fsec else (MODEL_ID, MODEL_REVISION)
+    quantization = {"fp8": "fp8", "bnb4": "bitsandbytes"}[args.fsec_quant] if fsec else "bitsandbytes"
+    path = snapshot_download(model_id, revision=revision, local_files_only=True)
+    llm = LLM(model=path, quantization=quantization, dtype="bfloat16", max_model_len=args.max_model_len,
               gpu_memory_utilization=args.gpu_mem_util, seed=42)
     tok = llm.get_tokenizer()
 
-    config = {"system": args.system, "model": f"{MODEL_ID}@{MODEL_REVISION}", "quantization": "4-bit bnb",
+    precision = ("8-bit fp8 (vLLM dynamic)" if args.fsec_quant == "fp8" else "4-bit bnb") if fsec else "4-bit bnb"
+    config = {"system": args.system, "model": f"{model_id}@{revision}", "quantization": precision,
               "thinking": True, "sampling": SAMPLING, "samples": args.samples, "greedy": args.greedy,
               "cap": args.cap, "limit": args.limit, "chunk": args.chunk}
     shots = exemplars.load() if args.system == "b2" else []
