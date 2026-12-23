@@ -16,3 +16,4 @@ wandb/
 unsloth_compiled_cache/
 .pytest_cache/
 vllm_gen_lora/
+.venv-embed/
