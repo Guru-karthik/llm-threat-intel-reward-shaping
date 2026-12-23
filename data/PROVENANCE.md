@@ -32,6 +32,7 @@ Exact versions are locked in `uv.lock`.
 | ATT&CK Enterprise 19.2 (2026-08-05), `data/raw/attack-19.2/enterprise-attack-19.2.json` | github.com/mitre-attack/attack-stix-data (`enterprise-attack/`) | `dc1639caa5501d720e280cf1cbd8fbe009884a0c9b3e6e9ed9d0c25166c3d8f4` |
 | ATT&CK Enterprise 20.1 (2026-11-05), `data/raw/attack-20.1/enterprise-attack-20.1.json` | github.com/mitre-attack/attack-stix-data (`enterprise-attack/`) | `539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5` |
 | CWE 4.17 (2025-04-03), `data/raw/cwe-4.17/cwec_v4.17.xml.zip` | cwe.mitre.org/data/xml/cwec_v4.17.xml.zip | `3dbceca1e48d018fd655db28059f417e7efc19b8269ecef85d9a37f05f27faea` |
+| MITRE ATT&CK Defense Evasion split crosswalk, `data/raw/crosswalk/de-split-crosswalk.json` (v18 to v19, file dated 2026-04-28) | github.com/mitre-attack/attack-website, `modules/resources/docs/subtechniques/de-split-crosswalk.json` at commit `919e46baf3040e3eceafee672d9d31481e07e04a` | `a7198a47c2115fcce18fbb8f94500eb4e22bbe895a0a9b0b720b3b4364cb396c` |
 
 ### Benchmarks, downloaded and frozen 2026-12-21
 

@@ -58,6 +58,11 @@ def main() -> int:
     p.add_argument("--projection-limit-hours", type=float, default=None,
                    help="after the first new chunk, stop (exit 3) if the projected GPU time for the task exceeds this")
     p.add_argument("--max-model-len", type=int, default=MAX_MODEL_LEN, help="CyberSOCEval needs 40960")
+    p.add_argument("--prompt-tokens-max", type=int, default=None,
+                   help="keep only prompts of at most this many tokens (chat template included); for fitting a window")
+    p.add_argument("--prompt-tokens-min", type=int, default=None,
+                   help="keep only prompts of more than this many tokens (the complement of --prompt-tokens-max)")
+    p.add_argument("--kv-cache-dtype", default=None, help="vLLM KV cache dtype, for example fp8 (D59); default bf16")
     args = p.parse_args()
 
     if subprocess.run([sys.executable, str(ROOT / "scripts/verify_frozen.py")]).returncode:
@@ -69,7 +74,8 @@ def main() -> int:
     quantization = {"fp8": "fp8", "bnb4": "bitsandbytes"}[args.fsec_quant] if fsec else "bitsandbytes"
     path = snapshot_download(model_id, revision=revision, local_files_only=True)
     llm = LLM(model=path, quantization=quantization, dtype="bfloat16", max_model_len=args.max_model_len,
-              gpu_memory_utilization=args.gpu_mem_util, seed=42)
+              gpu_memory_utilization=args.gpu_mem_util, seed=42,
+              **({"kv_cache_dtype": args.kv_cache_dtype} if args.kv_cache_dtype else {}))
     tok = llm.get_tokenizer()
 
     precision = ("8-bit fp8 (vLLM dynamic)" if args.fsec_quant == "fp8" else "4-bit bnb") if fsec else "4-bit bnb"
@@ -81,6 +87,9 @@ def main() -> int:
         config["exemplars_sha256"] = exemplars.sha256()
     if args.max_model_len != MAX_MODEL_LEN:  # added only then, so earlier runs still resume
         config["max_model_len"] = args.max_model_len
+    for key in ("prompt_tokens_max", "prompt_tokens_min", "kv_cache_dtype"):  # added only when set, so hashes of
+        if getattr(args, key) is not None:  # earlier runs are unchanged
+            config[key] = getattr(args, key)
     config_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:12]
     previous = args.out / "config.json"
     if previous.exists() and json.loads(previous.read_text())["config_hash"] != config_hash:
@@ -93,6 +102,13 @@ def main() -> int:
     projected = False
     for task in args.tasks:
         items = load(task)
+        if args.prompt_tokens_max is not None or args.prompt_tokens_min is not None:
+            lengths = [len(tok.encode(tok.apply_chat_template([*shots, {"role": "user", "content": i["prompt"]}],
+                                                              tokenize=False, add_generation_prompt=True,
+                                                              enable_thinking=True))) for i in items]
+            top, bottom = args.prompt_tokens_max or 10**9, args.prompt_tokens_min or 0
+            items = [i for i, n in zip(items, lengths, strict=True) if bottom < n <= top]
+            print(f"PROMPT FILTER {task}: kept {len(items)} prompts", flush=True)
         if args.limit:
             items = random.Random(42).sample(items, min(args.limit, len(items)))
         prompts = [tok.apply_chat_template([*shots, {"role": "user", "content": i["prompt"]}], tokenize=False,

@@ -1,0 +1,24 @@
+{
+ "version": 1,
+ "list_sha256": "556e1ccc8370c36c43edd2205b9a5e42c07263ab8af7390aeb9c82bfd19d3e7a",
+ "types": [
+  "ipv4",
+  "hash",
+  "registry_key",
+  "event_id",
+  "cve_id",
+  "url_or_domain",
+  "file_name",
+  "file_path",
+  "api_or_function",
+  "port",
+  "product_version",
+  "protocol_or_service",
+  "command_or_tool",
+  "software_name"
+ ],
+ "software_names": 712,
+ "software_names_source": "ATT&CK Enterprise v17.1 malware and tool names, >= 5 characters, sha256 of the bundle 0d1c347a4d584cf7e11ef46556c33b7689341443bf86299188d46c307274323b",
+ "frozen_on": "2026-12-23",
+ "scored_model_output_before_freeze": false
+}
