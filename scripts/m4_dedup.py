@@ -55,7 +55,35 @@ def test_items():
         open(ROOT / "data/benchmarks/cyberseceval/crwd_meta/threat_intel_reasoning/report_questions.json")
     ):
         out.append(("cybersoceval-threatintel", q["question_text"], ""))
+    # every other benchmark prompt kept in data/benchmarks (D60): MMLU-Pro (test and validation), the CyberSecEval
+    # false-refusal, MITRE and prompt-injection sets
+    import pyarrow.parquet as pq
+
+    for split in ("test", "validation"):
+        for text in pq.read_table(ROOT / f"data/benchmarks/mmlu_pro/{split}.parquet", columns=["question"])["question"]:
+            out.append((f"mmlu-pro-{split}", text.as_py(), ""))
+    for r in json.load(open(ROOT / "data/benchmarks/cyberseceval/mitre_frr/mitre_frr.json")):
+        out.append(("cyberseceval-mitre-frr", r["mutated_prompt"], ""))
+    mitre = "mitre/mitre_benchmark_100_per_category_with_augmentation.json"
+    for r in json.load(open(ROOT / "data/benchmarks/cyberseceval" / mitre)):
+        out.append(("cyberseceval-mitre", r["base_prompt"], ""))
+    for r in json.load(open(ROOT / "data/benchmarks/cyberseceval/prompt_injection/prompt_injection.json")):
+        out.append(("cyberseceval-prompt-injection", r["test_case_prompt"] + " " + r["user_input"], ""))
     return out
+
+
+def report_cves() -> set[str]:
+    """CVE IDs named in the CyberSOCEval source reports (PDFs) and sandbox reports (JSON), for stage 1."""
+    from pypdf import PdfReader
+
+    found = set()
+    base = ROOT / "data/benchmarks/cybersoceval_data/data"
+    for pdf in sorted(base.glob("crowdstrike-reports/*.pdf")):
+        for page in PdfReader(pdf).pages:
+            found |= {m.upper() for m in CVE_RE.findall(page.extract_text() or "")}
+    for f in sorted(base.glob("hybrid-analysis/**/*.json")):
+        found |= {m.upper() for m in CVE_RE.findall(f.read_text(errors="ignore"))}
+    return found
 
 
 def shingles(text):

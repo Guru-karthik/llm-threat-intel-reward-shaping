@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from m4_counts import ATTACK, CWE_ZIP, RAW  # noqa: E402
-from m4_dedup import CVE_RE, SW_RE, MinHash, bands, load_nvd, shingles, test_items  # noqa: E402
+from m4_dedup import CVE_RE, SW_RE, MinHash, bands, load_nvd, report_cves, shingles, test_items  # noqa: E402
 
 from ctirl.rewards.cwe import load_cwe_graph  # noqa: E402
 from ctirl.rewards.graph import load_attack_graph  # noqa: E402
@@ -32,6 +32,10 @@ POOLS = [("holdout", 1750), ("validation", 500), ("sft", 2000), ("grpo", 7000)] 
 LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
 OUT = ROOT / "outputs/m4_draft"
 STAGE2B = OUT / "stage2b_flags.json"
+RARE = {"reconnaissance", "impact", "lateral-movement"}  # pooled as one "rare-tactics" group (D60)
+FLOORS = {"sft": 40, "grpo": 200}  # rare-tactic ATT&CK items reserved for these pools before the holdout is drawn
+SIM_THRESHOLD = 0.90  # provisional (D60); also reported at 0.85 and 0.95
+PRIORITY = [name for name, _ in POOLS]
 
 
 def procedures():
@@ -71,26 +75,31 @@ def norm(text):
 
 
 def allocate(available, quota, cap):
-    """Water-filling: shares proportional to availability, no label above `cap` or its availability."""
-    alloc = {k: 0 for k in available}
-    open_keys = {k for k, n in available.items() if n > 0}
-    left = quota
-    while left > 0 and open_keys:
-        total = sum(available[k] - alloc[k] for k in open_keys)
-        step = {
-            k: min(cap - alloc[k], available[k] - alloc[k], (available[k] - alloc[k]) * left / total) for k in open_keys
-        }
-        whole = {k: int(v) for k, v in step.items()}
-        if sum(whole.values()) == 0:  # hand out the remainder one by one, largest remaining share first
-            for k in sorted(open_keys, key=lambda k: -(step[k] - whole[k]))[:left]:
-                whole[k] = 1 if alloc[k] < min(cap, available[k]) else 0
-            if sum(whole.values()) == 0:
-                break
-        for k, n in whole.items():
-            alloc[k] += n
-        left -= sum(whole.values())
-        open_keys = {k for k in open_keys if alloc[k] < min(cap, available[k])}
-    return alloc
+    """Shares proportional to availability, no label above `cap` or its availability, rounded by largest remainder."""
+    limit = {k: min(cap, n) for k, n in available.items() if n > 0}
+    fixed, free = {}, dict(limit)
+    quota = min(quota, sum(limit.values()))
+    while True:  # water-filling: labels whose share exceeds their limit are fixed at it
+        room = quota - sum(fixed.values())
+        total = sum(available[k] for k in free)
+        over = [k for k in free if room * available[k] / total > limit[k]] if total else []
+        if not over:
+            break
+        for k in over:
+            fixed[k] = limit[k]
+            del free[k]
+    room = quota - sum(fixed.values())
+    total = sum(available[k] for k in free)
+    shares = {k: room * available[k] / total for k in free} if total else {}
+    alloc = {k: int(v) for k, v in shares.items()}
+    spare = room - sum(alloc.values())
+    for k in sorted(shares, key=lambda k: (-(shares[k] - alloc[k]), k)):
+        if spare <= 0:
+            break
+        if alloc[k] < limit[k]:
+            alloc[k] += 1
+            spare -= 1
+    return {k: 0 for k in available} | fixed | alloc
 
 
 def draw(rng, items, label_key, quota, cap):
@@ -105,7 +114,7 @@ def draw(rng, items, label_key, quota, cap):
 
 
 def flagged_nvd(nvd, tests):
-    test_cves = {m.upper() for _, t, u in tests for m in CVE_RE.findall(t + " " + u)}
+    test_cves = {m.upper() for _, t, u in tests for m in CVE_RE.findall(t + " " + u)} | report_cves()
     ttext = {norm(t) for _, t, _ in tests}
     flagged = {
         i[0]
@@ -119,14 +128,93 @@ def flagged_nvd(nvd, tests):
             table[b].append(k)
     for cid, text, _ in nvd:
         sh = shingles(text)
-        if any(
-            len(sh & tsh[k]) / len(sh | tsh[k]) > 0.85 for k in {k for b in bands(mh.sig(sh)) for k in table.get(b, ())}
-        ):
+        cand = {k for b in bands(mh.sig(sh)) for k in table.get(b, ())}
+        if any(len(sh & tsh[k]) / len(sh | tsh[k]) > 0.85 for k in cand):
             flagged.add(cid)
     return flagged
 
 
+def load_embeddings():
+    f, ids = OUT / "pool_embeddings.npy", OUT / "pool_embedding_ids.json"
+    if not (f.exists() and ids.exists()):
+        return None
+    import numpy as np
+
+    index = {i: k for k, i in enumerate(json.loads(ids.read_text()))}
+    return np.load(f), index
+
+
+def cross_pool(pools, emb, thresholds=(0.85, 0.90, 0.95)):
+    """Pairs of items from different pools above each threshold; returns counts and the later-pool ids to drop."""
+    import numpy as np
+
+    matrix, index = emb
+    members = [
+        (i["id"], PRIORITY.index(name))
+        for name in PRIORITY
+        for part in ("nvd", "attack")
+        for i in pools[name][part]
+        if i["id"] in index
+    ]
+    x = matrix[[index[i] for i, _ in members]].astype(np.float32)
+    pool_of = np.array([k for _, k in members])
+    counts = {t: 0 for t in thresholds}
+    drop = set()
+    for start in range(0, len(x), 2048):
+        sims = x[start : start + 2048] @ x.T
+        for t in thresholds:
+            rows, cols = np.nonzero(sims >= t)
+            keep = (rows + start < cols) & (pool_of[rows + start] != pool_of[cols])
+            counts[t] += int(keep.sum())
+            if t == SIM_THRESHOLD:
+                for r, c in zip(rows[keep] + start, cols[keep], strict=True):
+                    later = r if pool_of[r] > pool_of[c] else c
+                    drop.add(members[later][0])
+    within = 0
+    for start in range(0, len(x), 2048):
+        sims = x[start : start + 2048] @ x.T
+        rows, cols = np.nonzero(sims >= SIM_THRESHOLD)
+        within += int(((rows + start < cols) & (pool_of[rows + start] == pool_of[cols])).sum())
+    return counts, drop, within
+
+
+def draw_all(nvd, proc, excluded, seed):
+    rng = random.Random(seed)
+    nvd = [i for i in nvd if i["id"] not in excluded]
+    proc = [i for i in proc if i["id"] not in excluded]
+    reserved, taken = {}, set()
+    rare = [p for p in proc if set(p["tactics"]) & RARE]
+    for name in ("sft", "grpo"):  # the floor is reserved first, so the holdout draw cannot use these items up
+        size = dict(POOLS)[name]
+        reserved[name] = draw(
+            rng, [r for r in rare if r["id"] not in taken], "label", FLOORS[name], int(CAP_SHARE * size)
+        )
+        taken |= {r["id"] for r in reserved[name]}
+    left_n, left_p = nvd, [p for p in proc if p["id"] not in taken]
+    pools = {}
+    for name, size in POOLS:
+        cap = int(CAP_SHARE * size)
+        n_n = draw(rng, left_n, "label", size // 2, cap)
+        extra = reserved.get(name, [])
+        p_n = extra + draw(rng, left_p, "label", size - size // 2 - len(extra), cap)
+        ids_n, ids_p = {i["id"] for i in n_n}, {i["id"] for i in p_n}
+        left_n = [i for i in left_n if i["id"] not in ids_n]
+        left_p = [i for i in left_p if i["id"] not in ids_p]
+        pools[name] = {"nvd": n_n, "attack": p_n, "cap": cap}
+    val = pools["validation"]
+    rng2 = random.Random(seed + 1)
+    for part in ("nvd", "attack"):
+        items = sorted(val[part], key=lambda i: (i["label"], i["id"]))
+        rng2.shuffle(items)
+        for k, it in enumerate(sorted(items, key=lambda i: i["label"])):
+            it["dev"] = "Dev-Select" if k % 2 == 0 else "Dev-Accept"
+    return pools
+
+
 def main():
+    import glob
+    import gzip
+
     OUT.mkdir(parents=True, exist_ok=True)
     out = []
     say = out.append
@@ -135,18 +223,18 @@ def main():
     g17 = load_attack_graph(RAW / ATTACK["17.1"])
     roots = {n: sorted(a for a in nx.ancestors(cwe, n) | {n} if cwe.in_degree(a) == 0) for n in cwe}
 
-    # NVD
-    import glob
-    import gzip
-
     published = {}
     for f in sorted(glob.glob(str(RAW / "nvd/*.json.gz"))):
         for v in json.load(gzip.open(f))["vulnerabilities"]:
             published[v["cve"]["id"]] = v["cve"]["published"][:10]
     nvd = [{"id": i, "text": t, "label": c, "published": published[i]} for i, t, c in load_nvd()]
     flags = flagged_nvd([(n["id"], n["text"], n["label"]) for n in nvd], tests)
+    stage1_2a = len(flags)
+    flag_attack = set()
     if STAGE2B.exists():
-        flags |= set(json.loads(STAGE2B.read_text())["nvd"])
+        b = json.loads(STAGE2B.read_text())
+        flags |= set(b["nvd"])
+        flag_attack = set(b["attack"])
     seen, nvd_ok, dup = set(), [], 0
     for n in sorted(nvd, key=lambda n: n["id"]):
         if n["id"] in flags:
@@ -157,12 +245,13 @@ def main():
         seen.add(norm(n["text"]))
         nvd_ok.append(n)
     pre = [n for n in nvd_ok if n["published"] < CUTOFF]
+    say(f"Benchmark prompts compared against: {len(tests)}")
     say(
-        f"NVD usable {len(nvd)}; dedup-flagged removed {len(flags)}; exact duplicate descriptions removed {dup}; "
-        f"published on or after {CUTOFF} (kept for the temporal split) {len(nvd_ok) - len(pre)}; eligible for pools {len(pre)}"
+        f"NVD usable {len(nvd)}; flagged by stages 1 and 2a {stage1_2a}; flagged by stage 2b added {len(flags) - stage1_2a}; "
+        f"exact duplicate descriptions removed {dup}; published on or after {CUTOFF} (temporal split only, in no pool) "
+        f"{len(nvd_ok) - len(pre)}; eligible for pools {len(pre)}"
     )
 
-    # procedures
     proc = procedures()
     test_sw = {m for _, _, u in tests for m in SW_RE.findall(u)}
     short = [p for p in proc if len(p["text"].split()) < MIN_WORDS]
@@ -170,52 +259,60 @@ def main():
     both = [p for p in proc if p in short and p in leak]
     keep, seen = [], set()
     for p in sorted(proc, key=lambda p: p["id"]):
-        if p in short or p in leak or norm(p["text"]) in seen:
+        if p in short or p in leak or p["id"] in flag_attack or norm(p["text"]) in seen:
             continue
         seen.add(norm(p["text"]))
         keep.append(p)
     say(
-        f"Procedure examples {len(proc)}; under {MIN_WORDS} words (after removing citation markup and link addresses) "
-        f"{len(short)}; tied to a test software page {len(leak)}; in both {len(both)}; "
-        f"remaining after those and exact duplicates {len(keep)}"
+        f"Procedure examples {len(proc)}; under {MIN_WORDS} words {len(short)}; tied to a test software page {len(leak)}; "
+        f"in both {len(both)}; flagged by stage 2b {len(flag_attack)}; remaining after all of these and exact duplicates {len(keep)}"
     )
     for p in keep:
         p["tactics"] = sorted(g17.nodes[p["label"]]["tactics"])
+    rare_avail = sum(bool(set(p["tactics"]) & RARE) for p in keep)
+    say(
+        f"Eligible procedure examples whose technique has a rare tactic (reconnaissance, impact, lateral-movement): {rare_avail}"
+    )
 
-    # draw
-    rng = random.Random(SEED)
-    pools, left_n, left_p = {}, pre, keep
-    for name, size in POOLS:
-        cap = int(CAP_SHARE * size)
-        n_n = draw(rng, left_n, "label", size // 2, cap)
-        p_n = draw(rng, left_p, "label", size - size // 2, cap)
-        ids_n, ids_p = {i["id"] for i in n_n}, {i["id"] for i in p_n}
-        left_n = [i for i in left_n if i["id"] not in ids_n]
-        left_p = [i for i in left_p if i["id"] not in ids_p]
-        pools[name] = {"nvd": n_n, "attack": p_n, "cap": cap}
-    val = pools["validation"]
-    rng2 = random.Random(SEED + 1)
-    for part in ("nvd", "attack"):
-        items = sorted(val[part], key=lambda i: (i["label"], i["id"]))
-        rng2.shuffle(items)
-        for k, it in enumerate(sorted(items, key=lambda i: i["label"])):
-            it["dev"] = "Dev-Select" if k % 2 == 0 else "Dev-Accept"
+    emb = load_embeddings()
+    excluded, rounds = set(), 0
+    pools = draw_all(pre, keep, excluded, SEED)
+    first_counts = None
+    if emb:
+        for rounds in range(1, 11):
+            counts, drop, within = cross_pool(pools, emb)
+            first_counts = first_counts or counts
+            if not drop:
+                break
+            excluded |= drop
+            pools = draw_all(pre, keep, excluded, SEED)
+        say(
+            f"Between-pool near-duplicate pairs before any exclusion, cosine at least 0.85 / 0.90 / 0.95: "
+            f"{first_counts[0.85]} / {first_counts[0.90]} / {first_counts[0.95]}; items replaced to remove the 0.90 pairs: "
+            f"{len(excluded)} in {rounds} round(s); pairs left at 0.90 between pools: {counts[0.90]}; "
+            f"pairs at 0.90 inside a pool (not removed): {within}"
+        )
+    else:
+        say("Between-pool embedding check: NOT RUN (embeddings not written yet)")
 
-    say("\n## Pools (draft)")
+    say("\n## Pools (draft; seed 42; drawn in the order holdout, validation, SFT, GRPO)")
     for name, size in POOLS:
         p = pools[name]
         n_c = collections.Counter(i["label"] for i in p["nvd"])
         a_c = collections.Counter(i["label"] for i in p["attack"])
+        top = n_c.most_common(1)[0]
+        top10 = sum(c for _, c in n_c.most_common(10)) / size
+        rare_n = sum(bool(set(i["tactics"]) & RARE) for i in p["attack"])
         say(
-            f"\n### {name}: target {size}, drawn {len(p['nvd']) + len(p['attack'])} "
-            f"(NVD {len(p['nvd'])}, ATT&CK {len(p['attack'])}); cap {p['cap']} per CWE / per technique"
+            f"\n### {name}: target {size}, drawn {len(p['nvd']) + len(p['attack'])} (NVD {len(p['nvd'])}, ATT&CK {len(p['attack'])}); "
+            f"cap {p['cap']} per CWE / per technique"
         )
         say(
-            f"- CWE labels used {len(n_c)}; largest {n_c.most_common(1)[0][0]} {n_c.most_common(1)[0][1]} "
-            f"({n_c.most_common(1)[0][1] / size:.1%} of the pool); top 10 hold {sum(c for _, c in n_c.most_common(10)) / size:.1%}"
+            f"- CWE labels used {len(n_c)}; largest {top[0]} {top[1]} ({top[1] / size:.1%} of the pool); top 10 hold {top10:.1%}"
         )
         say(f"- techniques used {len(a_c)}; largest {a_c.most_common(1)[0][0]} {a_c.most_common(1)[0][1]}")
         tac = collections.Counter(t for i in p["attack"] for t in i["tactics"])
+        say(f"- ATT&CK items in the rare-tactics group (any of reconnaissance, impact, lateral-movement): {rare_n}")
         say(
             "- ATT&CK items per tactic (multi-tactic techniques count once per tactic): "
             + ", ".join(f"{t} {c}" for t, c in tac.most_common())
@@ -228,20 +325,32 @@ def main():
         if name == "validation":
             d = collections.Counter(i["dev"] for part in ("nvd", "attack") for i in p[part])
             say(f"- Dev-Select {d['Dev-Select']}, Dev-Accept {d['Dev-Accept']}")
+    hold = collections.Counter(t for i in pools["holdout"]["attack"] for t in i["tactics"])
+    say("\n## Reporting rule (D60)")
+    say(
+        "Tactics with at least 30 ATT&CK items in the sealed holdout (per-tactic results allowed): "
+        + ", ".join(f"{t} {c}" for t, c in hold.most_common() if c >= 30)
+    )
+    say("Tactics below 30 (pooled or not reported): " + ", ".join(f"{t} {c}" for t, c in hold.most_common() if c < 30))
+    say(
+        f"Rare-tactics group size in the holdout: {sum(bool(set(i['tactics']) & RARE) for i in pools['holdout']['attack'])}"
+    )
     all_t = collections.Counter(t for pl in pools.values() for i in pl["attack"] for t in i["tactics"])
     say("\n## Across all pools")
     say("ATT&CK items per tactic: " + ", ".join(f"{t} {c}" for t, c in all_t.most_common()))
-    thin_t = [t for t in {t for g in g17 for t in g17.nodes[g]["tactics"]} if all_t[t] < 100]
-    say(f"Tactics with fewer than 100 items across all pools: {sorted(thin_t)}")
     used_cwe = {i["label"] for pl in pools.values() for i in pl["nvd"]}
     used_tech = {i["label"] for pl in pools.values() for i in pl["attack"]}
-    avail_cwe = {n["label"] for n in pre}
     say(
-        f"CWE labels available {len(avail_cwe)}, used {len(used_cwe)}; techniques with an eligible example "
+        f"CWE labels available {len({n['label'] for n in pre})}, used {len(used_cwe)}; techniques with an eligible example "
         f"{len({p['label'] for p in keep})}, used {len(used_tech)}"
     )
-    inter = [set(i["id"] for part in ("nvd", "attack") for i in pools[n][part]) for n, _ in POOLS]
-    say("Pairwise overlaps (must be 0): " + str(sum(len(a & b) for k, a in enumerate(inter) for b in inter[k + 1 :])))
+    inter = [{i["id"] for part in ("nvd", "attack") for i in pools[n][part]} for n, _ in POOLS]
+    say(
+        "Pairwise id overlaps between pools (must be 0): "
+        + str(sum(len(a & b) for k, a in enumerate(inter) for b in inter[k + 1 :]))
+    )
+    temporal = {n["id"] for n in nvd_ok if n["published"] >= CUTOFF}
+    say("Pool items that are temporal-split CVEs (must be 0): " + str(len(temporal & set().union(*inter))))
     (OUT / "pools_draft.json").write_text(
         json.dumps(
             {n: {k: [i["id"] for i in v] for k, v in p.items() if k != "cap"} for n, p in pools.items()}, indent=1
